@@ -38,7 +38,9 @@ except ImportError:
 
 if load_dotenv:
     # Load environment variables from backend/.env when present.
-    load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"), override=False)
+    load_dotenv(
+        dotenv_path=os.path.join(os.path.dirname(__file__), ".env"), override=False
+    )
 
 
 # ════════════════════════════════════════════════════════════
@@ -58,7 +60,7 @@ DB_CONFIG = {
 class DatabaseManager:
     """
     Manages all database operations for the Smart Helmet system.
-    
+
     Usage:
         db = DatabaseManager()
         db.initialize()  # Creates database and tables
@@ -73,21 +75,20 @@ class DatabaseManager:
 
     def connect(self):
         """Establish connection to MySQL server."""
-        if not self.config.get("password"):
-            raise ValueError(
-                "DB_PASSWORD is not set. Create a .env file from .env.example or set DB_PASSWORD in your environment."
-            )
-
         try:
             # First connect without database to create it if needed
             conn_config = {k: v for k, v in self.config.items() if k != "database"}
             self.connection = mysql.connector.connect(**conn_config)
-            print(f"[DB] Connected to MySQL at {self.config['host']}:{self.config['port']}")
+            print(
+                f"[DB] Connected to MySQL at {self.config['host']}:{self.config['port']}"
+            )
         except Error as e:
             print(f"[DB ERROR] Could not connect to MySQL: {e}")
             print(f"[DB] Make sure MySQL is running and credentials are correct.")
-            print(f"[DB] Current config: host={self.config['host']}, "
-                  f"user={self.config['user']}")
+            print(
+                f"[DB] Current config: host={self.config['host']}, "
+                f"user={self.config['user']}"
+            )
             raise
 
     def initialize(self):
@@ -99,9 +100,7 @@ class DatabaseManager:
         cursor = self.connection.cursor()
 
         # Create database
-        cursor.execute(
-            f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}`"
-        )
+        cursor.execute(f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}`")
         cursor.execute(f"USE `{self.config['database']}`")
         print(f"[DB] Using database: {self.config['database']}")
 
@@ -223,7 +222,7 @@ class DatabaseManager:
             cursor.executemany(
                 "INSERT INTO miners (helmet_id, first_name, last_name, role, shift) "
                 "VALUES (%s, %s, %s, %s, %s)",
-                sample_miners
+                sample_miners,
             )
             print(f"[DB] Inserted {len(sample_miners)} sample miners")
 
@@ -242,11 +241,11 @@ class DatabaseManager:
     def insert_reading(self, data: dict) -> int:
         """
         Insert one sensor reading into the database.
-        
+
         Args:
             data: Dictionary matching the SensorPacket format
                   (from data_models.py or gateway packet)
-        
+
         Returns:
             The ID of the inserted row
         """
@@ -335,7 +334,7 @@ class DatabaseManager:
     def _check_and_create_alert(self, sensor: dict):
         """
         Check if sensor data triggers a new alert or resolves an existing one.
-        
+
         Alert logic:
         - If alert flag is True and no active alert exists → CREATE new alert
         - If alert flag is False and active alert exists → RESOLVE it (set ended_at)
@@ -344,18 +343,27 @@ class DatabaseManager:
         helmet_id = sensor.get("helmet_id", 0)
 
         alert_checks = [
-            ("gas", sensor.get("alert_gas", False),
-             "critical" if sensor.get("co_ppm", 0) > 200 or sensor.get("ch4_pct", 0) > 4 else "warning",
-             f"CO:{sensor.get('co_ppm', 0)}ppm CH4:{sensor.get('ch4_pct', 0)}%"),
-            ("temperature", sensor.get("alert_temp", False),
-             "critical" if sensor.get("temperature_c", 0) > 50 else "warning",
-             f"Temp:{sensor.get('temperature_c', 0)}°C"),
-            ("fall", sensor.get("alert_fall", False),
-             "critical",
-             "Fall detected by IMU"),
-            ("helmet", sensor.get("alert_helmet", False),
-             "warning",
-             "Helmet removed"),
+            (
+                "gas",
+                sensor.get("alert_gas", False),
+                "critical"
+                if sensor.get("co_ppm", 0) > 200 or sensor.get("ch4_pct", 0) > 4
+                else "warning",
+                f"CO:{sensor.get('co_ppm', 0)}ppm CH4:{sensor.get('ch4_pct', 0)}%",
+            ),
+            (
+                "temperature",
+                sensor.get("alert_temp", False),
+                "critical" if sensor.get("temperature_c", 0) > 50 else "warning",
+                f"Temp:{sensor.get('temperature_c', 0)}°C",
+            ),
+            (
+                "fall",
+                sensor.get("alert_fall", False),
+                "critical",
+                "Fall detected by IMU",
+            ),
+            ("helmet", sensor.get("alert_helmet", False), "warning", "Helmet removed"),
         ]
 
         for alert_type, is_triggered, severity, trigger_value in alert_checks:
@@ -363,7 +371,7 @@ class DatabaseManager:
             cursor.execute(
                 "SELECT id FROM alerts WHERE helmet_id = %s AND alert_type = %s "
                 "AND is_active = TRUE",
-                (helmet_id, alert_type)
+                (helmet_id, alert_type),
             )
             existing = cursor.fetchone()
 
@@ -373,16 +381,21 @@ class DatabaseManager:
                     "INSERT INTO alerts (helmet_id, alert_type, severity, "
                     "started_at, trigger_value, zone, description) "
                     "VALUES (%s, %s, %s, NOW(), %s, %s, %s)",
-                    (helmet_id, alert_type, severity, trigger_value,
-                     sensor.get("est_zone", "Unknown"),
-                     f"{alert_type.upper()} alert for helmet {helmet_id}")
+                    (
+                        helmet_id,
+                        alert_type,
+                        severity,
+                        trigger_value,
+                        sensor.get("est_zone", "Unknown"),
+                        f"{alert_type.upper()} alert for helmet {helmet_id}",
+                    ),
                 )
             elif not is_triggered and existing:
                 # Resolve existing alert
                 cursor.execute(
                     "UPDATE alerts SET is_active = FALSE, ended_at = NOW() "
                     "WHERE id = %s",
-                    (existing["id"],)
+                    (existing["id"],),
                 )
 
         self.connection.commit()
@@ -399,12 +412,12 @@ class DatabaseManager:
             cursor.execute(
                 "SELECT * FROM sensor_readings WHERE helmet_id = %s "
                 "ORDER BY timestamp DESC LIMIT %s",
-                (helmet_id, limit)
+                (helmet_id, limit),
             )
         else:
             cursor.execute(
                 "SELECT * FROM sensor_readings ORDER BY timestamp DESC LIMIT %s",
-                (limit,)
+                (limit,),
             )
         results = cursor.fetchall()
         cursor.close()
@@ -462,13 +475,16 @@ class DatabaseManager:
     def get_alert_history(self, limit: int = 50) -> list:
         """Get recent alert history (both active and resolved)."""
         cursor = self.connection.cursor(dictionary=True)
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT a.*, m.first_name, m.last_name
             FROM alerts a
             LEFT JOIN miners m ON a.helmet_id = m.helmet_id
             ORDER BY a.started_at DESC
             LIMIT %s
-        """, (limit,))
+        """,
+            (limit,),
+        )
         results = cursor.fetchall()
         cursor.close()
         for row in results:
@@ -477,14 +493,15 @@ class DatabaseManager:
                     row[key] = val.isoformat()
         return results
 
-    def get_readings_range(self, helmet_id: int, 
-                           start_time: str, end_time: str) -> list:
+    def get_readings_range(
+        self, helmet_id: int, start_time: str, end_time: str
+    ) -> list:
         """Get readings for a specific helmet within a time range."""
         cursor = self.connection.cursor(dictionary=True)
         cursor.execute(
             "SELECT * FROM sensor_readings WHERE helmet_id = %s "
             "AND timestamp BETWEEN %s AND %s ORDER BY timestamp",
-            (helmet_id, start_time, end_time)
+            (helmet_id, start_time, end_time),
         )
         results = cursor.fetchall()
         cursor.close()
@@ -537,7 +554,7 @@ class DatabaseManager:
         cursor.execute(
             "UPDATE alerts SET acknowledged = TRUE, acknowledged_by = %s, "
             "acknowledged_at = NOW() WHERE id = %s",
-            (acknowledged_by, alert_id)
+            (acknowledged_by, alert_id),
         )
         self.connection.commit()
         affected = cursor.rowcount
@@ -573,6 +590,8 @@ if __name__ == "__main__":
     print(f"  Active alerts:   {stats['active_alerts']}")
     print(f"\nRegistered Miners:")
     for m in miners:
-        print(f"  Helmet {m['helmet_id']}: {m['first_name']} {m['last_name']} ({m['role']})")
+        print(
+            f"  Helmet {m['helmet_id']}: {m['first_name']} {m['last_name']} ({m['role']})"
+        )
 
     db.close()
